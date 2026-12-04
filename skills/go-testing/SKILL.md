@@ -25,7 +25,10 @@ into CI), `go test -bench`, `go test -fuzz`.
   in tests towards the `t.*` forms (which restore state via `Cleanup`).
 - **`t.Context()`** (Go 1.24) for any test needing a `ctx` — it is cancelled just before the test's
   `Cleanup` functions run, so goroutines under test shut down before teardown asserts on them. Use
-  it over `context.Background()`; the `testingcontext` modernizer rewrites the old form. Do *not*
+  it over `context.Background()`; the `testingcontext` modernizer rewrites the old form. Take it
+  from the innermost `t`: inside `t.Run`, the subtest's own `t.Context()`, which ends with that
+  subtest. Because it is already cancelled when `Cleanup` runs, a cleanup that needs a context uses
+  `context.WithoutCancel(ctx)` (keeps the test's values) or `context.Background()`. Do *not*
   use it for a fixture whose lifetime spans tests (a shared server or container started in
   `TestMain`) — that needs its own context.
 - **`t.TempDir()` for scratch, `t.ArtifactDir()` (Go 1.26) for evidence.** `TempDir` is removed at
@@ -92,7 +95,7 @@ into CI), `go test -bench`, `go test -fuzz`.
 - synctest — <https://go.dev/blog/synctest>; `testing.B.Loop` — <https://go.dev/blog/testing-b-loop>
 - `testing` package (`T.Context`, `T.Chdir`, `T.Output`, `T.Attr`, `T.ArtifactDir`) — <https://pkg.go.dev/testing>; Go 1.22/1.24/1.25/1.26 release notes — <https://go.dev/doc/go1.26>
 - Go 1.27 release notes (`synctest.Sleep`, `httptest.NewTestServer`, `go doc -ex`, `compress/flate`, `Config.Rand`) — <https://go.dev/doc/go1.27>; `b.Loop` rewrite withdrawn — <https://go.dev/issue/74967>; `httptest.NewTestServer` — <https://pkg.go.dev/net/http/httptest#NewTestServer>
-- Code Review Comments (Useful Test Failures) — <https://go.dev/wiki/CodeReviewComments>; Google Go Style Decisions (Examples, Compare stable results, Useful test failures) — <https://google.github.io/styleguide/go/decisions>; Best Practices (Tests, Use field names in struct literals, `t.Error` vs `t.Fatal`) — <https://google.github.io/styleguide/go/best-practices>
+- Code Review Comments (Useful Test Failures) — <https://go.dev/wiki/CodeReviewComments>; Google Go Style Decisions (Contexts, Examples, Compare stable results, Useful test failures) — <https://google.github.io/styleguide/go/decisions>; Best Practices (Tests, Use field names in struct literals, `t.Error` vs `t.Fatal`) — <https://google.github.io/styleguide/go/best-practices>
 - Example functions — <https://go.dev/blog/examples>; `go vet` `tests` analyzer — <https://pkg.go.dev/cmd/vet>
 - `testing/cryptotest` (Go 1.26) — <https://pkg.go.dev/testing/cryptotest>
 - `go.uber.org/goleak` — <https://pkg.go.dev/go.uber.org/goleak>
