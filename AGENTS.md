@@ -31,6 +31,7 @@ This plugin encodes **Go (golang) coding standards**. Guidance must be grounded 
   - **Uber Go Style Guide**: <https://github.com/uber-go/guide>
   - **Linter rule catalogues**: name the rule when a skill says a tool catches something: `go vet` <https://pkg.go.dev/cmd/vet>, staticcheck <https://staticcheck.dev/docs/checks/>, revive <https://github.com/revive-lint/revive/blob/master/RULES_DESCRIPTIONS.md>
 - **Standard library & toolchain**: package docs at <https://pkg.go.dev>; modules, `go test`, table-driven tests, and the race detector (`go test -race`) are the baseline testing conventions.
+- **Dependencies & known vulnerabilities**: `govulncheck` (reachability-based scan against the Go vulnerability database), `go mod tidy -diff`, and `go.mod` `tool` directives for the dev tools a module runs.
 
 When a recommendation derives from one of the above, attribute it explicitly and distinguish cited rules from inference.
 
@@ -85,7 +86,7 @@ claude plugin validate .                 # manifest + component structure (no ex
 claude --plugin-dir /path/to/go-coding-plugin # load locally for one session (dogfooding)
 ```
 
-`scripts/validate.sh` warns and exits 0 if Python is absent; CI pins Python and runs `python3 scripts/validate.py` strictly. The Fixer-column check runs strictly only with a floor-minor (`1.27.x`) Go on PATH and soft-skips on other minors. What each check covers is in [docs/testing.md](docs/testing.md#validation). On Cursor, install via its plugin flow and verify the same skills/agents/rules load.
+`scripts/validate.sh` warns and exits 0 if Python is absent; CI pins Python 3.11 and runs `python3 scripts/validate.py` strictly. The Fixer-column check runs strictly only with a floor-minor (`1.27.x`) Go on PATH and soft-skips on other minors. What each check covers is in [docs/testing.md](docs/testing.md#validation). On Cursor, install via its plugin flow and verify the same skills/agents/rules load.
 
 ### File Conventions
 

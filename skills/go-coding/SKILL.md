@@ -1,6 +1,6 @@
 ---
 name: go-coding
-description: Go coding-standards router. This skill should be used when a Go task spans several areas, is unspecified, or the question is which tool or standard applies, including where a Go symbol is defined, used, implemented or called — it names the deterministic tool to run, then the focused skill that owns the topic (go-errors, go-concurrency, go-testing, go-idioms, go-layout, go-lint-setup). Loading the router alone does not apply the standards — load the skill it names next. For one already-identified topic, load that skill directly. Go only; not for business rules.
+description: Go coding-standards router. This skill should be used when a Go task spans several areas, is unspecified, or the question is which tool or standard applies, including where a Go symbol is defined, used, implemented or called, or a dependency vulnerability scan — it names the deterministic tool to run, then the focused skill that owns the topic (go-errors, go-concurrency, go-testing, go-idioms, go-layout, go-lint-setup). Loading the router alone does not apply the standards — load the skill it names next. For one already-identified topic, load that skill directly. Go only; not for business rules.
 ---
 
 # go-coding — Go standards router
@@ -32,6 +32,7 @@ older variant of a rule is kept. Two principles drive it:
 | Testing (table-driven, `t.Parallel`, `t.Context`, `B.Loop`, `testing/synctest`) | `go test -race ./...`; use `testing/synctest` for time/concurrency tests | `go-testing` |
 | Layout, naming & API surface (`internal/`, imports, initialisms, receiver type, in-band errors, struct literals, doc comments) | `golangci-lint run --enable-only=revive` (`var-naming`, `receiver-naming`, `exported`, `blank-imports`, `dot-imports`), `go vet` (`composites`), `gofmt` for doc-comment layout; the rest is judgment | `go-layout` |
 | Symbol questions (where defined, who uses it, who implements it, who calls it) | `gopls`, per *Symbol questions* below; `grep` stays for text, docs and config | — |
+| Known vulnerabilities, modules & dev tools | `govulncheck ./...`, `go mod tidy -diff` | — (*Modules, dev tools and known vulnerabilities* below) |
 
 ## Symbol questions
 
@@ -58,6 +59,29 @@ Where a Go symbol is defined, who uses it, who implements it, who calls it:
 
 The command line is experimental (<https://go.dev/gopls/command-line>); `gopls help <command>`
 shows what the installed version takes.
+
+## Modules, dev tools and known vulnerabilities
+
+- **Run `govulncheck ./...` on every dependency change and before a release.** It reports only the
+  vulnerabilities in functions the code can reach, so a finding is work, not noise. It checks the
+  standard library of the `go` on `PATH`: fix a standard-library finding with a newer Go patch
+  release (CI's Go, and the `go.mod` `toolchain` line if there is one), a module finding with
+  `go get <module>@<fixed version>` then `go mod tidy`. `-test` adds test files; `-mode binary`
+  checks a built binary. A finding cannot be silenced (<https://go.dev/issue/61211>): fix it, or say
+  in the pull request why it stays.
+- **Gate CI on the plain run.** `govulncheck` exits non-zero on a finding only in its default text
+  output; `-format json`, `sarif` or `openvex` exit 0 whatever it finds, so a job that uploads SARIF
+  needs a second, gating run.
+- **`go mod tidy -diff`** (Go 1.23) fails CI on an untidy `go.mod` or `go.sum` without rewriting
+  them.
+- **Dev tools the module runs** (code generators, `govulncheck`) go in `go.mod` `tool` directives
+  (Go 1.24): `go get -tool <pkg>@<version>`, then `go tool <name>`. The version is pinned beside the
+  dependencies and checked by `go.sum`; this replaces the `tools.go` blank-import file.
+  golangci-lint is the exception: install its release binary (`go-lint-setup`).
+
+Sources: <https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck>; tool dependencies —
+<https://go.dev/doc/modules/managing-dependencies#tools>; `go mod tidy -diff` —
+<https://pkg.go.dev/cmd/go#hdr-Add_missing_and_remove_unused_modules>.
 
 ## Route, then load
 
