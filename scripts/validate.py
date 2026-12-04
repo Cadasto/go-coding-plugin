@@ -38,8 +38,6 @@ Usage:
     python3 scripts/validate.py --selftest     # verify the checks themselves still catch things
     python3 scripts/validate.py --check-links  # every URL cited in components and docs resolves (network)
 """
-from __future__ import annotations  # `X | None` hints on Python 3.9 (macOS /usr/bin/python3)
-
 import http.server
 import json
 import os
@@ -53,6 +51,10 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.exit(f"validate.py needs Python 3.11 or newer, found {sys.version.split()[0]}; "
+             "run it with a newer python3, or `uv run --python 3.11 python scripts/validate.py`")
 
 ROOT = Path(__file__).resolve().parent.parent
 errors = []

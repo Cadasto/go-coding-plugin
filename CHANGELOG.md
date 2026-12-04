@@ -21,10 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Skills: `go-idioms` `CutLast` row names gopls beside golangci-lint.
 - Agents: `go-reviewer` body back under 10,000 characters.
 - Docs: `authoring.md` records the 2026-12-04 re-read (Google style guide `4e404ae`, revive `4fecc5a`, Go 1.28 draft `a774b1d`, gopls v0.24.0, go1.27.4); `install.md` moves to gopls v0.24.x and go1.27.4.
-- CI: `validate.yml` and `links.yml` pin Python 3.11 instead of `3.x`.
+- CI: `validate.yml` and `links.yml` pin Python 3.11, the scripts' floor, instead of `3.x`.
+- Docs: `AGENTS.md` states the Python 3.11+ baseline for `scripts/*.py`.
 
 ### Fixed
-- Scripts: `scripts/validate.py` and `scripts/usage-report.py` run on Python 3.9, macOS's `/usr/bin/python3` (`from __future__ import annotations`).
+- Scripts: `scripts/validate.py` and `scripts/usage-report.py` target Python 3.11+ and exit with a message naming the fix on an older interpreter, instead of a `TypeError` on macOS's stock 3.9; `scripts/validate.sh` picks the first Python 3.11+ on `PATH` and soft-skips without one.
 
 ## [0.9.0] - 2026-10-31
 
