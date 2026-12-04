@@ -56,19 +56,23 @@ When asked to *refresh the skills against current Go practice*, re-read these so
 - `modernize` per-fixer docs: <https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/modernize>. These track x/tools **tip**, which is usually ahead of the toolchain, so they are the source for **†** rows and never evidence that a fixer ships in `go fix`
 - golangci-lint docs: <https://golangci-lint.run/docs/> · v1→v2 migration: <https://golangci-lint.run/docs/product/migration-guide/> · changelog (for the CI pin): <https://golangci-lint.run/docs/product/changelog/>
 - `go.dev/blog` for feature-specific posts (`synctest`, `testing-b-loop`, `slog`, `range-functions`, `examples`)
+- **`govulncheck`** docs (flags, exit codes, limitations): <https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck>; Go tool dependencies (`tool` directives): <https://go.dev/doc/modules/managing-dependencies#tools>
+- **gopls release notes** for the current line (`https://go.dev/gopls/release/v0.NN.0`): new analyzers and modernizers land in gopls first; its analyzer index is <https://go.dev/gopls/analyzers>
 - **Linter rule catalogues**: when a skill says a tool catches something, the rule id or name comes from here, not from memory: `go vet` analyzers <https://pkg.go.dev/cmd/vet>; staticcheck checks <https://staticcheck.dev/docs/checks/>; revive rules <https://github.com/revive-lint/revive/blob/master/RULES_DESCRIPTIONS.md>; errorlint <https://github.com/polyfloyd/go-errorlint>; gofumpt rules <https://github.com/mvdan/gofumpt#added-rules>; the golangci-lint linters index <https://golangci-lint.run/docs/linters/>
 
 **Revision record**: the mutable sources, as last read. A refresh diffs each against its recorded revision first, so it reads what changed rather than everything, then updates this table.
 
 | Source | Revision read | Checked |
 |---|---|---|
-| Go Code Review Comments (`golang/wiki` mirror, `CodeReviewComments.md`) | `228ca0b` (2026-09-01) | 2026-10-27 |
-| Google Go Style Guide (`google/styleguide`, `go/`) | `c098353` (2026-03-18) | 2026-10-27 |
-| Uber Go Style Guide (`uber-go/guide`) | `1d60a91` (2026-04-15) | 2026-10-27 |
-| revive rule descriptions (`revive-lint/revive`, formerly `mgechev/revive`; `RULES_DESCRIPTIONS.md`) | `ae0df46` (2026-10-19) | 2026-10-27 |
-| Go 1.27 release notes (`golang/website`, `_content/doc/go1.27.md`; late entries do land) | `586fb19` (2026-10-02) | 2026-10-27 |
-| x/tools `modernize` suite as golangci-lint pins it (`go.mod` of the latest golangci-lint release) | x/tools v0.52.0 in golangci-lint v2.15.0 | 2026-10-27 |
-| Effective Go, doc comment syntax, `cmd/vet`, package docs | versioned with the Go release; read at go1.27.3 | 2026-10-27 |
+| Go Code Review Comments (`golang/wiki` mirror, `CodeReviewComments.md`) | `228ca0b` (2026-09-01) | 2026-12-04 |
+| Google Go Style Guide (`google/styleguide`, `go/`) | `4e404ae` (2026-11-06) | 2026-12-04 |
+| Uber Go Style Guide (`uber-go/guide`) | `1d60a91` (2026-04-15) | 2026-12-04 |
+| revive rule descriptions (`revive-lint/revive`, formerly `mgechev/revive`; `RULES_DESCRIPTIONS.md`) | `4fecc5a` (2026-11-11; adds `use-new`, due in revive v1.18.0, not yet in a release or in golangci-lint, so not taught) | 2026-12-04 |
+| Go 1.27 release notes (`golang/website`, `_content/doc/go1.27.md`; late entries do land) | `586fb19` (2026-10-02) | 2026-12-04 |
+| Go 1.28 draft release notes (`golang/website`, `_content/doc/go1.28.md`; draft, labelled sentences only) | `a774b1d` (2026-12-04) | 2026-12-04 |
+| x/tools `modernize` suite as golangci-lint pins it (`go.mod` of the latest golangci-lint release) | x/tools v0.52.0 in golangci-lint v2.15.0 | 2026-12-04 |
+| gopls release notes | v0.24.0 | 2026-12-04 |
+| Effective Go, doc comment syntax, `cmd/vet`, package docs | versioned with the Go release; read at go1.27.4 | 2026-12-04 |
 
 **Procedure**
 
