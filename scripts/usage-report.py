@@ -27,6 +27,8 @@ Usage:
 
 stdlib only — no third-party imports.
 """
+from __future__ import annotations  # `X | None` hints on Python 3.9 (macOS /usr/bin/python3)
+
 from __future__ import annotations
 
 import argparse

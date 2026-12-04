@@ -38,6 +38,8 @@ Usage:
     python3 scripts/validate.py --selftest     # verify the checks themselves still catch things
     python3 scripts/validate.py --check-links  # every URL cited in components and docs resolves (network)
 """
+from __future__ import annotations  # `X | None` hints on Python 3.9 (macOS /usr/bin/python3)
+
 import http.server
 import json
 import os
