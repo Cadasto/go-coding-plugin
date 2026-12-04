@@ -36,8 +36,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 if sys.version_info < (3, 11):
-    sys.exit(f"usage-report.py needs Python 3.11 or newer, found {sys.version.split()[0]}; "
-             "run it with a newer python3, or `uv run --python 3.11 python scripts/usage-report.py`")
+    sys.stderr.write(f"usage-report.py needs Python 3.11 or newer; this is Python "
+                     f"{sys.version.split()[0]} ({sys.executable})\n")
+    sys.exit(2)
 
 # Skill directory names this plugin ships (used to recognize a bare, unnamespaced
 # slash-command invocation such as "/go-lint-setup" as a go-coding command).

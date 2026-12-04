@@ -53,8 +53,9 @@ import urllib.request
 from pathlib import Path
 
 if sys.version_info < (3, 11):
-    sys.exit(f"validate.py needs Python 3.11 or newer, found {sys.version.split()[0]}; "
-             "run it with a newer python3, or `uv run --python 3.11 python scripts/validate.py`")
+    sys.stderr.write(f"validate.py needs Python 3.11 or newer; this is Python "
+                     f"{sys.version.split()[0]} ({sys.executable})\n")
+    sys.exit(2)
 
 ROOT = Path(__file__).resolve().parent.parent
 errors = []

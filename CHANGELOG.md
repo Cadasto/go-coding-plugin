@@ -25,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docs: `AGENTS.md` states the Python 3.11+ baseline for `scripts/*.py`.
 
 ### Fixed
-- Scripts: `scripts/validate.py` and `scripts/usage-report.py` target Python 3.11+ and exit with a message naming the fix on an older interpreter, instead of a `TypeError` on macOS's stock 3.9; `scripts/validate.sh` picks the first Python 3.11+ on `PATH` and soft-skips without one.
+- Scripts: `scripts/validate.py` and `scripts/usage-report.py` target Python 3.11+ and refuse an older interpreter in one line naming it (exit 2), instead of a `TypeError` on macOS's stock 3.9; `scripts/validate.sh` picks the first Python 3.11+ on `PATH` and soft-skips without one.
 
 ## [0.9.0] - 2026-10-31
 
