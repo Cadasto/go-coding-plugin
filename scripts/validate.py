@@ -52,6 +52,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+if sys.version_info < (3, 11):
+    sys.stderr.write(f"validate.py needs Python 3.11 or newer; this is Python "
+                     f"{sys.version.split()[0]} ({sys.executable})\n")
+    sys.exit(2)
+
 ROOT = Path(__file__).resolve().parent.parent
 errors = []
 notes = []

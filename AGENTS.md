@@ -31,6 +31,7 @@ This plugin encodes **Go (golang) coding standards**. Guidance must be grounded 
   - **Uber Go Style Guide**: <https://github.com/uber-go/guide>
   - **Linter rule catalogues**: name the rule when a skill says a tool catches something: `go vet` <https://pkg.go.dev/cmd/vet>, staticcheck <https://staticcheck.dev/docs/checks/>, revive <https://github.com/revive-lint/revive/blob/master/RULES_DESCRIPTIONS.md>
 - **Standard library & toolchain**: package docs at <https://pkg.go.dev>; modules, `go test`, table-driven tests, and the race detector (`go test -race`) are the baseline testing conventions.
+- **Dependencies & known vulnerabilities**: `govulncheck` (reachability-based scan against the Go vulnerability database), `go mod tidy -diff`, and `go.mod` `tool` directives for the dev tools a module runs.
 
 When a recommendation derives from one of the above, attribute it explicitly and distinguish cited rules from inference.
 
@@ -76,7 +77,7 @@ Shared assets (skills, agents) are consumed by both hosts; host-specific manifes
 No build step; the plugin is pure Markdown + JSON. Validate and dogfood locally:
 
 ```bash
-./scripts/validate.sh                    # manifests, dual-host parity, frontmatter, hook parity, doc inventories (soft-skips if no python3)
+./scripts/validate.sh                    # manifests, dual-host parity, frontmatter, hook parity, doc inventories (soft-skips without Python 3.11+)
 python3 scripts/validate.py --selftest   # proves each check still catches its failure case (CI runs it)
 python3 scripts/validate.py --check-links # every cited URL resolves (needs the network)
 ./scripts/hooks-test.sh                  # bash tests for all three hook scripts
@@ -85,13 +86,14 @@ claude plugin validate .                 # manifest + component structure (no ex
 claude --plugin-dir /path/to/go-coding-plugin # load locally for one session (dogfooding)
 ```
 
-`scripts/validate.sh` warns and exits 0 if Python is absent; CI pins Python and runs `python3 scripts/validate.py` strictly. The Fixer-column check runs strictly only with a floor-minor (`1.27.x`) Go on PATH and soft-skips on other minors. What each check covers is in [docs/testing.md](docs/testing.md#validation). On Cursor, install via its plugin flow and verify the same skills/agents/rules load.
+`scripts/validate.sh` warns and exits 0 if no Python 3.11+ is found; CI pins Python 3.11 and runs `python3 scripts/validate.py` strictly. The Fixer-column check runs strictly only with a floor-minor (`1.27.x`) Go on PATH and soft-skips on other minors. What each check covers is in [docs/testing.md](docs/testing.md#validation). On Cursor, install via its plugin flow and verify the same skills/agents/rules load.
 
 ### File Conventions
 
 - Skills go in `skills/<name>/SKILL.md`, including user-invoked slash commands (`/<name>`, carrying `argument-hint`/`allowed-tools`); agents in `agents/<name>.md`. The legacy `commands/<name>.md` layout is not used; both yield a `/<name>` command, but the skills layout is preferred (current `plugin-dev` guidance). Keep the command surface small; put multi-step workflows in auto-invoked skills.
 - All Markdown component files use **YAML frontmatter** for metadata.
 - Use **kebab-case** for all directory and file names.
+- Python scripts (`scripts/*.py`) target **Python 3.11+**, standard library only, and exit with a message naming the fix on an older interpreter; CI pins the floor (3.11). Write 3.11 forms (`X | None`, no `from __future__ import annotations` or `typing.Optional`).
 - `allowed-tools:` (skills/commands) pre-approves tools to avoid permission prompts; **agents use `tools:` instead**.
 - Skills: declare auto-invocable / user-invocable intent in frontmatter; load the authoritative standard before acting.
 - User-invoked skills (slash commands): set `argument-hint` and `allowed-tools` in frontmatter and use `$ARGUMENTS` in the body; keep instructions concise for single-interaction completion.

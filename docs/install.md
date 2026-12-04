@@ -53,19 +53,20 @@ At minimum the host should provide:
 | **`gofmt`** | the Go distribution | `format-on-save.sh` fallback (`gofmt -w -s`) | n/a: always ships with Go |
 | **`gofumpt`** | `go install` | `format-on-save.sh` primary (`gofumpt -w`), stricter gofmt superset | hook degrades to `gofmt` |
 | **`goimports`** | `go install` | `goimports` formatter in the golangci-lint v2 config (import grouping/pruning) | import-group formatting skipped |
-| **`gopls`** (v0.23.x) | `go install` | the `gopls-lsp` plugin (defs/refs/diagnostics/rename/vulncheck); also run from the shell (the router's `scripts/gosym`, or `gopls references`, `implementation`, `call_hierarchy`) where the LSP tool cannot reach: a git worktree, a subagent | no code intelligence; symbol questions fall back to `grep` |
+| **`gopls`** (v0.24.x) | `go install` | the `gopls-lsp` plugin (defs/refs/diagnostics/rename/vulncheck); also run from the shell (the router's `scripts/gosym`, or `gopls references`, `implementation`, `call_hierarchy`) where the LSP tool cannot reach: a git worktree, a subagent | no code intelligence; symbol questions fall back to `grep` |
+| **`govulncheck`** | `go install`, or a `go.mod` `tool` directive | the router's *Modules, dev tools and known vulnerabilities*: reports the known vulnerabilities the code can reach; `go-reviewer` runs it on a dependency change | no vulnerability scan from the shell or in a subagent |
 
 ### Install / upgrade Go (official tarball, Linux)
 
-Pick the latest **1.27.x** patch (**go1.27.3** at time of writing) from <https://go.dev/dl/> and the build matching your platform (`linux-amd64` shown); the plugin's floor is **Go 1.27**:
+Pick the latest **1.27.x** patch (**go1.27.4** at time of writing) from <https://go.dev/dl/> and the build matching your platform (`linux-amd64` shown); the plugin's floor is **Go 1.27**:
 
 ```bash
-# replace the version with the current latest 1.27.x patch (go1.27.3 at time of writing)
-curl -fLO https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
+# replace the version with the current latest 1.27.x patch (go1.27.4 at time of writing)
+curl -fLO https://go.dev/dl/go1.27.4.linux-amd64.tar.gz
 sudo rm -rf /usr/local/go                                  # remove any prior install (don't overlay)
-sudo tar -C /usr/local -xzf go1.27.3.linux-amd64.tar.gz
+sudo tar -C /usr/local -xzf go1.27.4.linux-amd64.tar.gz
 export PATH=$PATH:/usr/local/go/bin                        # add to your shell profile if not already present
-go version                                                 # → go version go1.27.3 linux/amd64
+go version                                                 # → go version go1.27.4 linux/amd64
 ```
 
 > macOS/Windows or a package manager (Homebrew `go`, `winget`, distro packages) work equally well. The only requirement is that `go version` reports **1.27 or newer**. `gofmt` is included in every Go distribution, so nothing extra is needed for the hook's fallback path.
@@ -77,7 +78,8 @@ go version                                                 # → go version go1.
 ```bash
 go install mvdan.cc/gofumpt@latest                    # stricter gofmt superset (hook primary)
 go install golang.org/x/tools/cmd/goimports@latest    # import grouping / pruning
-go install golang.org/x/tools/gopls@v0.23.0           # language server for the gopls-lsp plugin, and the symbol-query CLI (pinned: v0.23.x — the gopls line that adds Go 1.27 support; use @latest for the newest patch)
+go install golang.org/x/tools/gopls@v0.24.0           # language server for the gopls-lsp plugin, and the symbol-query CLI (pinned: v0.24.x, current at time of writing; v0.23 was the first line with Go 1.27 support; use @latest for the newest patch)
+go install golang.org/x/vuln/cmd/govulncheck@latest   # known-vulnerability scan of the code paths a module reaches
 ```
 
 Verify:
@@ -87,7 +89,8 @@ go version            # → 1.27.x
 command -v gofmt      # ships with Go (in GOROOT/bin)
 gofumpt --version
 command -v goimports  # goimports has no --version flag
-gopls version        # → golang.org/x/tools/gopls v0.23.x
+gopls version        # → golang.org/x/tools/gopls v0.24.x
+govulncheck -version
 ```
 
 Subagents, `go-reviewer` included, run under the session's permission rules, so an unapproved `gopls` call can be refused and the lookup falls back to `grep`. To avoid that in Claude Code, allow the read-only queries in your settings: `Bash(gopls workspace_symbol *)`, `Bash(gopls definition *)`, `Bash(gopls references *)`, `Bash(gopls implementation *)`, `Bash(gopls call_hierarchy *)`. Leave out `gopls rename`, `format` and `imports`, which can write files. For the router's read-only helper, `gosym`, the narrow rule is `Bash(<path> *)` with the absolute path the session banner names; that path carries the plugin version, so the rule needs updating with each plugin update. `Bash(*/skills/go-coding/scripts/gosym *)` survives updates, but its leading `*` matches any text before the path, so it also approves a command line such as `bash -c '…' x/skills/go-coding/scripts/gosym y`; use it only where you trust what the session runs.

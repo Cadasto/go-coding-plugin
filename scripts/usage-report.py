@@ -27,8 +27,6 @@ Usage:
 
 stdlib only — no third-party imports.
 """
-from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -36,6 +34,11 @@ import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.stderr.write(f"usage-report.py needs Python 3.11 or newer; this is Python "
+                     f"{sys.version.split()[0]} ({sys.executable})\n")
+    sys.exit(2)
 
 # Skill directory names this plugin ships (used to recognize a bare, unnamespaced
 # slash-command invocation such as "/go-lint-setup" as a go-coding command).

@@ -1,6 +1,6 @@
 ---
 name: go-idioms
-description: Modern idiomatic Go (`modernize`), Go 1.27+. This skill should be used when a diff has a rewritable construct, when the user asks to modernize Go or run `go fix`, or asks which fixer owns a rewrite (range-over-int, `min`/`max`, `slices`/`maps`, `strings.Cut`/`CutLast`, `omitzero`, `new(expr)`, `errors.AsType`), or a newer form no fixer applies (generic methods, `encoding/json/v2`, `uuid`, `url.Values.Clone`, an undrained HTTP body, `os.Root`), a shadowed `err`, or a dead `break`. Not for linter configuration (go-lint-setup). Go only.
+description: Modern idiomatic Go (`modernize`), Go 1.27+. This skill should be used when a diff has a rewritable construct, when the user asks to modernize Go or run `go fix`, or asks which fixer owns a rewrite (range-over-int, `min`/`max`, `slices`/`maps`, `strings.Cut`/`CutLast`, `omitzero`, `new(expr)`, `errors.AsType`, `//go:fix inline`), or a newer form no fixer applies (generic methods, `encoding/json/v2`, `uuid`, `url.Values.Clone`, an undrained HTTP body, `os.Root`), a shadowed `err`, or a dead `break`. Not for linter configuration (go-lint-setup). Go only.
 ---
 
 # go-idioms — modern Go (modernize)
@@ -43,8 +43,13 @@ to catch it.
 | `slices.Sort/Contains`, `slices.Collect`, `maps.Keys` | hand-rolled sort/contains/map loops | 1.21–1.23 | `slicescontains`, `slicessort`, `mapsloop` |
 | `for i, v := range slices.Backward(s)` | `for i := len(s)-1; i >= 0; i--` | 1.23 | `slicesbackward` |
 | `strings.Cut` / `CutPrefix` / `CutSuffix` | `Index` + manual slicing | 1.18/1.20 | `stringscut`, `stringscutprefix` |
-| `strings.CutLast` / `bytes.CutLast` | `LastIndex` + manual slicing | 1.27 | `stringscut` through golangci-lint for now; the 1.27 toolchain's version does not rewrite `LastIndex` yet |
+| `strings.CutLast` / `bytes.CutLast` | `LastIndex` + manual slicing | 1.27 | `stringscut` through golangci-lint or gopls for now; the 1.27 toolchain's version does not rewrite `LastIndex` yet |
 | `strings.SplitSeq` / `FieldsSeq` | ranging over `strings.Split`/`Fields` (allocates a slice) | 1.24 | `stringsseq` |
+| `strings.Builder` — `WriteString` in the loop, `String()` once | `s += x` in a loop, which copies the whole string on every pass | 1.10 | `stringsbuilder` |
+| `net.JoinHostPort(host, port)` | `fmt.Sprintf("%s:%d", host, port)`, an address `net.Dial` rejects when `host` is an IPv6 literal | 1.0 | `hostport` |
+| `slices.Clip(s)` | `s[:len(s):len(s)]` | 1.21 | `slicesclip` † |
+| `reflect.TypeAssert[T](v)` | the two-valued `v.Interface().(T)`, which allocates an interface value first; the one-valued form panics where `TypeAssert` does not, so it gets no rewrite | 1.25 | `reflecttypeassert` † |
+| `//go:fix inline` on a deprecated function or constant whose body only forwards to its replacement | a `Deprecated:` note that leaves every caller to migrate by hand → `go-layout` | 1.26 | `inline` |
 | `fmt.Fprintf(w, …)` when the bytes go to a writer; `fmt.Appendf(b, …)` to append to a buffer you already have | `w.Write([]byte(fmt.Sprintf(…)))`; `append(b, fmt.Sprintf(…)...)`. Go 1.27 removed the `fmtappendf` fixer: its `fmt.Appendf(nil, …)` rewrite was rarely the clearer form | 1.19 | — (staticcheck QF1012, standard set, flags the `Write` form) |
 | `omitzero` on a struct-typed json field, and instead of `omitempty` on a bool, number, pointer or interface field | `omitempty`, which does **nothing** for struct fields (a zero `time.Time` still marshals) and which v2 redefines by the JSON value; `omitzero` means the same in v1 and v2. Check a type with an `IsZero` method first: `omitzero` calls it, so a non-nil `*time.Time` at the zero time is dropped | 1.24 | `omitzero` (struct-typed fields only) |
 | `t.Context()` in tests | `context.WithCancel(context.Background())` → `go-testing` | 1.24 | `testingcontext` |
@@ -119,7 +124,8 @@ to catch it.
 
 ## Sources
 - `modernize` (per-fixer docs, the Fixer column) — <https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/modernize>; withdrawn fixers: `fmtappendf` — <https://go.dev/issue/77581>, `bloop` — <https://go.dev/issue/74967>
-- `go fix` (rewritten in 1.26) — <https://go.dev/blog/gofix>; range-over-func — <https://go.dev/blog/range-functions>
+- `go fix` (rewritten in 1.26) — <https://go.dev/blog/gofix>; `//go:fix inline` — <https://go.dev/blog/inliner>; range-over-func — <https://go.dev/blog/range-functions>
+- gopls release notes (`slicesclip`, `reflecttypeassert`, `stringscut` with `CutLast`) — <https://go.dev/gopls/release/v0.24.0>
 - `slog` — <https://go.dev/blog/slog>; Go 1.21–1.26 release notes (`new(expr)`, self-ref generics — <https://go.dev/doc/go1.26>)
 - `os.Root` / `omitzero` / `rand.Text` — <https://go.dev/doc/go1.24>; Code Review Comments (Declaring Empty Slices, Crypto Rand) — <https://go.dev/wiki/CodeReviewComments>
 - Go 1.27 release notes (generic methods, type inference, promoted-field keys, `go fix` changes, `stdversion`, `encoding/json/v2`, `uuid`, `CutLast`, `net/url` `Clone`) — <https://go.dev/doc/go1.27>; Generic methods — <https://go.dev/blog/generic-methods>; HTTP/1 connection reuse — <https://go.dev/blog/http-connection-reuse>

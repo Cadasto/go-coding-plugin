@@ -25,7 +25,9 @@ Deterministic backstop: `golangci-lint run --enable-only=errorlint`, plus `errch
 - **Don't `%w` a pointer to an error type with value receivers.** `fmt.Errorf("…: %w", p)` where
   `p` is a `*E` and `E` itself implements `error` puts a `*E` in the chain, so `errors.Is` and type
   checks for `E` miss it; wrap `*p`. A pointer-receiver error such as `*fs.PathError` is wrapped as
-  the pointer, as usual. `go vet` (`printf`) reports the mistake from Go 1.27.
+  the pointer, as usual. `go vet` (`printf`) reports the mistake from Go 1.27. The same split bites
+  when a package returns `E{}` in one place and `&E{}` in another: each caller's check matches only
+  one of them. Pick one form per error type; gopls's `ptrtoerror` analyzer reports the mix.
 - **Sentinel errors** (`var ErrNotFound = errors.New("not found")`) for expected, comparable
   conditions that are part of the API contract — keep the set small and documented.
   **Typed errors** (a struct implementing `error`) when callers need fields (`*PathError`).
@@ -37,6 +39,12 @@ Deterministic backstop: `golangci-lint run --enable-only=errorlint`, plus `errch
   looks successful and the file is truncated. Capture it into a named result:
   `defer func() { err = errors.Join(err, f.Close()) }()`. `errcheck` flags the discarded form;
   read-only handles are the one safe place to drop it (say so with `_ =`).
+- **Check an iterator's error after its loop.** `for sc.Scan() { … }` and `for rows.Next() { … }`
+  stop on an error exactly as they stop at the end, so a read failure — or a line longer than the
+  `bufio.Scanner` buffer — looks like a short input. Follow the loop with
+  `if err := sc.Err(); err != nil` (or `rows.Err()`; `rowserrcheck` flags that one).
+  *Go 1.28 (draft, expected February 2027): `go vet` adds `scannererr` and `sqlrowserr`, which
+  report both.*
 - **Keep the happy path at minimal indentation** — handle the error and return early; no `else`
   after a terminating `if`. Error flow goes in the indented branch, business logic does not.
 - **Don't panic across a package boundary.** Errors are the mechanism for anything a caller can
@@ -59,14 +67,18 @@ Deterministic backstop: `golangci-lint run --enable-only=errorlint`, plus `errch
   internal — the message-content analogue of severing an internal error *type* with `%v`.
 - **Add context at each layer, log once at the boundary.** Wrapping at every level *and* logging at
   every level produces duplicate noise — return wrapped, log at the top. Keep the added context
-  terse: `"new store: %w"`, not `"failed to create new store: %w"` — "failed to" states the obvious
-  and piles up (`failed to x: failed to y: …`) as the error climbs the stack.
+  terse: `"new store: %w"`, not `"failed to create new store: %w"` — "failed to", "couldn't" and
+  "unable to" state the obvious and pile up (`failed to x: failed to y: …`) as the error climbs the
+  stack. Name the action that failed, so a function with several steps says which one did
+  (`"load certificate: %w"`, `"verify signature from %s: %w"`), and leave out what the cause already
+  prints (an `os` error already names the path).
 - **Error strings:** lowercase, no trailing punctuation (they get wrapped): `"cannot parse %q"`.
 
 ## Sources
 - Go 1.13 errors — <https://go.dev/blog/go1.13-errors>; `errors.AsType` (Go 1.26) — <https://pkg.go.dev/errors#AsType>; `printf` vet check on `%w` of `*E` — <https://go.dev/doc/go1.27>
 - Code Review Comments (Error Strings, Handle Errors, Indent Error Flow, Don't Panic) — <https://go.dev/wiki/CodeReviewComments>
-- Google Go Style Decisions (Must functions, Returning errors, Error strings, Handle errors, In-band errors, Don't panic) — <https://google.github.io/styleguide/go/decisions>; Best Practices (Error handling, Panics, `%w` placement) — <https://google.github.io/styleguide/go/best-practices>
+- Google Go Style Decisions (Must functions, Returning errors, Error strings, Handle errors, In-band errors, Don't panic) — <https://google.github.io/styleguide/go/decisions>; Best Practices (Error handling, Adding information to errors, Panics, `%w` placement) — <https://google.github.io/styleguide/go/best-practices>
+- `bufio.Scanner.Err` — <https://pkg.go.dev/bufio#Scanner.Err>; gopls analyzers (`ptrtoerror`) — <https://go.dev/gopls/analyzers>; Go 1.28 draft release notes (`scannererr`, `sqlrowserr`) — <https://go.dev/doc/go1.28>
 - Uber Go Style Guide (Errors) — <https://github.com/uber-go/guide>
 - `os.File.Close` returns write errors — <https://pkg.go.dev/os#File.Close>
 

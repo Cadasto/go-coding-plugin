@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Skills: `go-coding` gains a *Modules, dev tools and known vulnerabilities* section and routing row: `govulncheck ./...` on each dependency change, gating CI on its text run (`-format json|sarif|openvex` always exit 0), `go mod tidy -diff`, and `tool` directives for the dev tools a module runs.
+- Cursor rule `rules/go-context.mdc`: carries the router's *Modules, dev tools and known vulnerabilities* section and row.
+- Skills: `go-idioms` rows for `stringsbuilder`, `hostport`, `inline` (`//go:fix inline`), and the x/tools-only `slicesclip` and `reflecttypeassert`.
+- Skills: `go-layout` pairs a `Deprecated:` forwarding function with `//go:fix inline`, so `go fix` migrates its callers.
+- Skills: `go-errors` checks `sc.Err()`/`rows.Err()` after a `Scan`/`Next` loop, with a labelled Go 1.28 draft note on `go vet`'s `scannererr` and `sqlrowserr`; names gopls's `ptrtoerror` for a package returning both `E{}` and `&E{}`.
+- Agents: `go-reviewer` reviews `go.mod` changes (local `replace`, an over-raised `go` line, a dependency the standard library covers, `tools.go`) and runs `govulncheck` on a dependency change.
+- Docs: `install.md` lists `govulncheck`; `authoring.md` adds the `govulncheck` docs, Go tool dependencies and gopls release notes to the source registry.
+
+### Changed
+- Skills: `go-errors` wrap context names the action that failed, after Google Best Practices' *Adding information to errors*.
+- Skills: `go-testing` takes `t.Context()` from the innermost `t`, and a `Cleanup` that needs a context uses `context.WithoutCancel` or `context.Background()`, after Google Style Decisions' *Contexts*.
+- Skills: `go-idioms` `CutLast` row names gopls beside golangci-lint.
+- Agents: `go-reviewer` body back under 10,000 characters.
+- Docs: `authoring.md` records the 2026-12-04 re-read (Google style guide `4e404ae`, revive `4fecc5a`, Go 1.28 draft `a774b1d`, gopls v0.24.0, go1.27.4); `install.md` moves to gopls v0.24.x and go1.27.4.
+- CI: `validate.yml` and `links.yml` pin Python 3.11, the scripts' floor, instead of `3.x`.
+- Docs: `AGENTS.md` states the Python 3.11+ baseline for `scripts/*.py`.
+
+### Fixed
+- Scripts: `scripts/validate.py` and `scripts/usage-report.py` target Python 3.11+ and refuse an older interpreter in one line naming it (exit 2), instead of a `TypeError` on macOS's stock 3.9; `scripts/validate.sh` picks the first Python 3.11+ on `PATH` and soft-skips without one.
+
 ## [0.9.0] - 2026-10-31
 
 Adds `gosym`, which answers a Go symbol question (definition, uses, implementations, callers) in one shell call, and routes the skills, the Cursor rule and `go-reviewer` through it.

@@ -1,6 +1,6 @@
 ---
 name: go-layout
-description: Go project layout, package design and API surface. This skill should be used when the user creates a package, adds or renames an exported identifier, decides between cmd/ and internal/, writes a doc comment on an API, or reviews a diff that changes a public type or signature — also import grouping and blank or dot imports, struct literals of foreign types, receiver naming, initialisms, in-band errors, util/common grab-bags, and hexagonal/DDD ceremony. Pair with revive and `go vet` (composites). Not for error handling (go-errors) or tests (go-testing).
+description: Go project layout, package design and API surface. This skill should be used when the user creates a package, adds or renames an exported identifier, decides between cmd/ and internal/, writes a doc comment on an API, deprecates an exported name, or reviews a diff that changes a public type or signature — also import grouping and blank or dot imports, struct literals of foreign types, receiver naming, initialisms, in-band errors, util/common grab-bags, and hexagonal/DDD ceremony. Pair with revive and `go vet` (composites). Not for error handling (go-errors) or tests (go-testing).
 ---
 
 # go-layout — layout, naming & API surface
@@ -103,7 +103,11 @@ exported signature are part of the API — they are as reviewable as the code.
 - **Document what the signature can't say:** concurrency safety, who owns and must close a returned
   resource, whether cancellation leaves partial work behind, and which errors callers can branch on.
   Don't restate parameter names.
-- **Retire an exported name with a `Deprecated:` paragraph**, not by deleting it.
+- **Retire an exported name with a `Deprecated:` paragraph**, not by deleting it. When the old
+  function or constant only forwards to its replacement, also mark it `//go:fix inline` (Go 1.26):
+  `go fix` (the `inline` fixer) then rewrites each call into the replacement, in this module and in
+  any importing module that runs `go fix` against that version — the migration ships with the
+  deprecation instead of being left to every caller.
 
 ## Sources
 - Effective Go — <https://go.dev/doc/effective_go>
@@ -113,6 +117,7 @@ exported signature are part of the API — they are as reviewable as the code.
 - Uber Go Style Guide (Exit in Main, Avoid init()) — <https://github.com/uber-go/guide>
 - Keeping Your Modules Compatible (Working with interfaces) — <https://go.dev/blog/module-compatibility>; `gopls` command line — <https://go.dev/gopls/command-line>
 - Doc comment syntax — <https://go.dev/doc/comment>; `internal/` — <https://pkg.go.dev/cmd/go#hdr-Internal_Directories>
+- `//go:fix inline` and the source-level inliner — <https://go.dev/blog/inliner>
 
 ---
 *Decomposition inspired by [`samber/cc-skills-golang`](https://github.com/samber/cc-skills-golang) (MIT © 2026 Samuel Berthe); rules grounded in the sources above.*
