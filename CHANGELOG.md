@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-07
+
 ### Added
 - Skills: `go-coding` gains a *Modules, dev tools and known vulnerabilities* section and routing row: `govulncheck ./...` on each dependency change, gating CI on its text run (`-format json|sarif|openvex` always exit 0), `go mod tidy -diff`, and `tool` directives for the dev tools a module runs.
 - Cursor rule `rules/go-context.mdc`: carries the router's *Modules, dev tools and known vulnerabilities* section and row.
