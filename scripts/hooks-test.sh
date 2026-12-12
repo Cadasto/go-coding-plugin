@@ -319,6 +319,16 @@ chk_silent "a grep over docs is text"          "$(sym s5 "$(p_sh "sym-s5" "$m" '
 chk_silent "a grep for a SQL fragment is text" "$(sym s6 "$(p_sh "sym-s6" "$m" 'grep -rn \"deleted_at IS NULL\" internal/store')")"
 chk_silent "a command with no search is silent" "$(sym s7 "$(p_sh "sym-s7" "$m" 'go test ./internal/q/... -run TestParseQuery')")"
 chk_silent "grep with no pattern is silent"    "$(sym s8 "$(p_sh "sym-s8" "$m" 'grep -rn')")"
+chk_silent "a grep behind a pipe filters output" "$(sym s9 "$(p_sh "sym-s9" "$m" 'docker logs api 2>&1 | grep ErrNotFound')")"
+chk "a grep piped on to another still hints"   "$(sym s10 "$(p_sh "sym-s10" "$m" 'grep -rn ParseQuery internal | grep -v _test')")" "refs ParseQuery ("
+chk "xargs grep after a pipe still hints"      "$(sym s11 "$(p_sh "sym-s11" "$m" 'find . -name x.go | xargs grep -l ParseQuery')")" "refs ParseQuery ("
+chk_silent "rg --type md is a text search"     "$(sym s12 "$(p_sh "sym-s12" "$m" 'rg --type md ParseQuery')")"
+chk_silent "rg -tmd is a text search"          "$(sym s13 "$(p_sh "sym-s13" "$m" 'rg -tmd ParseQuery')")"
+chk_silent "a standard package's call is not the module's" "$(sym r10 "$(p_grep "sym-r10" "$m" '"pattern":"fmt\\.Errorf\\("')")"
+chk_silent "a test's t.Run is not the module's" "$(sym r11 "$(p_grep "sym-r11" "$m" '"pattern":"t\\.Run\\("')")"
+chk_silent "func Test lists tests"             "$(sym d5 "$(p_grep "sym-d5" "$m" '"pattern":"func Test"')")"
+chk "func TestName is one declaration"         "$(sym d6 "$(p_grep "sym-d6" "$m" '"pattern":"func TestParseQuery"')")" "def TestParseQuery ("
+chk_silent "a receiver alone lists methods"    "$(sym d7 "$(p_grep "sym-d7" "$m" '"pattern":"func\\s+\\(\\w+ \\*?Store\\)"')")"
 
 # One hint per name and three per agent in a session; a subagent is counted apart.
 cap="symcap-$$"
@@ -328,6 +338,19 @@ chk "second name"                              "$(sym c3 "$(p_grep "$cap" "$m" '
 chk "third name"                               "$(sym c4 "$(p_grep "$cap" "$m" '"pattern":"GammaThree"')")" "refs GammaThree"
 chk_silent "a fourth name is past the cap"     "$(sym c5 "$(p_grep "$cap" "$m" '"pattern":"DeltaFour"')")"
 chk "a subagent is counted apart"              "$(sym c6 '{"session_id":"'"$cap"'","agent_id":"a1","cwd":"'"$m"'","hook_event_name":"PostToolUse","tool_name":"Grep","tool_input":{"pattern":"AlphaOne"}}')" "refs AlphaOne"
+# The other direction: a subagent's three hints leave the main agent's count alone.
+cap2="symcap2-$$"
+for w in AlphaOne BetaTwo GammaThree; do
+  sym c7 '{"session_id":"'"$cap2"'","agent_id":"a1","cwd":"'"$m"'","hook_event_name":"PostToolUse","tool_name":"Grep","tool_input":{"pattern":"'"$w"'"}}' >/dev/null
+done
+chk "the main agent is counted apart"          "$(sym c8 "$(p_grep "$cap2" "$m" '"pattern":"DeltaFour"')")" "refs DeltaFour"
+# An unwritable marker folder: the hint still comes, and nothing reaches stderr.
+out="$(printf '%s' "$(p_grep "sym-c9" "$m" '"pattern":"ParseQuery"')" | TMPDIR="$t/no-such-dir" bash "$here/hooks/symbol-nudge.sh" 2>&1)"
+chk "an unwritable marker folder still hints, quietly" "$out" '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"› go-coding: for uses'
+# A long answer before the request: no hint, and no seconds spent cutting it out.
+big="$(head -c 200000 /dev/zero | tr '\0' 'x')"
+chk_silent "a large payload with the answer first is skipped" "$(sym c10 '{"session_id":"sym-c10","cwd":"'"$m"'","hook_event_name":"PostToolUse","tool_name":"Grep","tool_response":{"content":"'"$big"'"},"tool_input":{"pattern":"ParseQuery"}}')"
+chk "a large payload with the request first still hints" "$(sym c11 '{"session_id":"sym-c11","cwd":"'"$m"'","hook_event_name":"PostToolUse","tool_name":"Grep","tool_input":{"pattern":"ParseQuery"},"tool_response":{"content":"'"$big"'"}}')" "refs ParseQuery ("
 
 # Cursor: additional_context, the helper by its absolute path, the session named conversation_id.
 out="$(sym u1 '{"conversation_id":"symcur","cursor_version":"3.9.8","cwd":"'"$m"'","tool_name":"Shell","tool_input":{"command":"rg -n ParseQuery internal"}}')"

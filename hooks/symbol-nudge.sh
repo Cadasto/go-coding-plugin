@@ -15,6 +15,9 @@ set -u
 payload=""
 [ -t 0 ] || payload="$(cat)"
 [ -n "$payload" ] || exit 0
+# Cutting out the request below takes seconds when a long answer comes before it: a large payload
+# without the request near its start goes without a hint.
+[ "${#payload}" -le 32768 ] || case "${payload:0:4096}" in *'"tool_input"'*) ;; *) exit 0 ;; esac
 
 # field NAME [TEXT]: REPLY is the first JSON string value of that key in TEXT (default: the whole
 # payload), still JSON-escaped; "" without one. The value pattern takes an escaped character or an
@@ -50,6 +53,11 @@ case "$tool" in
     re='(^|[;&|[:space:]])(grep|egrep|fgrep|rg)[[:space:]]+(.*)$'
     [[ $cmd =~ $re ]] || exit 0
     rest="${BASH_REMATCH[3]}"; where="$rest"
+    # A grep behind a pipe filters another command's output (a log, ps, git log): a text search.
+    pre="${cmd%"${BASH_REMATCH[0]}"}${BASH_REMATCH[1]}"; pre="${pre%"${pre##*[![:space:]]}"}"
+    case "$pre" in *'||') ;; *'|') exit 0 ;; esac
+    # rg -t or --type names the file type searched: any other than Go is a text search.
+    case " $rest" in *' -t '[!g]*|*' -t'[!g' ']*|*' --type '[!g]*|*' --type='[!g]*) exit 0 ;; esac
     # The pattern is the first word that is not an option or an option's value; -e names it outright.
     while :; do
       rest="${rest#"${rest%%[![:space:]]*}"}"
@@ -84,11 +92,11 @@ decl=0; iface=0; recv=0
 re='(^|[^[:alnum:]_])(func|type)([^[:alnum:]_]|$)'
 if [[ $pat =~ $re ]]; then decl=1; fi
 case "$pat" in *interface*) iface=1 ;; esac
-re='func[^[:alnum:]_]*\('
-if [[ $pat =~ $re ]]; then recv=1; fi
 p="$pat"
 for esc in b B s S w W d D '<' '>'; do p="${p//"\\$esc"/ }"; done
 p="${p//"[[:space:]]"/ }"; p="${p//\\/}"
+re='func[^[:alnum:]_]*\('
+if [[ $p =~ $re ]]; then recv=1; fi
 residue="${p//[A-Za-z0-9_[:space:]]/}"
 punct='[][^.*+?()|{},$]'                    # held in a variable: a } in the expansion would end it
 residue="${residue//$punct/}"
@@ -110,17 +118,22 @@ done
 set -- $words
 name=""; ask=""
 if [ "$decl" -eq 1 ]; then
+  # A receiver with no method after it lists a type's methods, which no one declaration answers.
+  [ "$recv" -eq 0 ] || case "$p" in *\)*[A-Za-z_]*) ;; *) exit 0 ;; esac
   case "$n:$recv" in
     1:*) name="$1" ;;
     2:1) name="$2" ;;                       # a receiver with its type or its variable left open
     3:1) name="$2.$3" ;;                    # func (r *Type) Method
     *) exit 0 ;;
   esac
+  case "$name" in Test|Benchmark|Fuzz|Example) exit 0 ;; esac   # a listing of tests
   ask=def
 else
   case "$n:$sel:$alt" in
     1:*) name="$1" ;;
-    2:1:0) name="$2" ;;                     # x.Name: the selector's right-hand side
+    2:1:0) name="$2"                        # x.Name: the selector's right-hand side, unless x is
+      # a standard package or a test's t, where gosym answers with the module's namesakes or nothing
+      case "$1" in fmt|errors|context|time|strings|strconv|bytes|io|os|http|json|sort|slices|maps|sync|atomic|filepath|log|slog|t|b|tb) exit 0 ;; esac ;;
     [23]:0:1) name="$1" ;;                  # A|B: one call per name
     *) exit 0 ;;
   esac
@@ -154,15 +167,17 @@ done
 # One hint per name, and three per agent, in a session. Cursor names the session conversation_id.
 field session_id; sid="$REPLY"
 [ -n "$sid" ] || { field conversation_id; sid="$REPLY"; }
-field agent_id; sid="${sid:-ppid$PPID}${REPLY:+.$REPLY}"
+field agent_id; sid="${sid:-ppid$PPID}.${REPLY:-main}"   # each agent, the main one too, counts its own
 sid="${sid//[^A-Za-z0-9_.-]/}"
 marks="${TMPDIR:-/tmp}"; marks="${marks%/}/go-coding-symnudge.$sid"
-[ -e "$marks.$name" ] && exit 0
 set -- "$marks".*
 [ -e "$1" ] || set --
 [ $# -lt 3 ] || exit 0
-# The braces apply 2>/dev/null to the redirection too, so an unwritable TMPDIR prints nothing.
-{ : > "$marks.$name"; } 2>/dev/null || true
+# The marker is made only where none exists, so of two searches at once only one hints. The braces
+# apply 2>/dev/null to the redirection too: an unwritable TMPDIR prints nothing and still hints.
+set -C
+{ : > "$marks.$name"; } 2>/dev/null || [ ! -e "$marks.$name" ] || exit 0
+set +C
 
 # Claude Code puts the plugin's bin/ on the Bash tool's PATH, so gosym is a bare command there;
 # Cursor has no such folder, so its hint names the helper in this install.

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- Hooks: `symbol-nudge.sh` stays silent for a `grep` behind a pipe, `rg` limited to another file type, a standard package's call (`fmt.Errorf`, `time.Now`, `t.Run`), `func Test` and a receiver with no method, each of which got a hint that misled or answered nothing.
+- Hooks: `symbol-nudge.sh` counts the main agent apart from its subagents, gives one hint per name when searches run at once, and skips a payload over 32 KB whose request is not near its start instead of spending seconds on it.
+
 ## [0.11.0] - 2026-12-12
 
 Symbol lookups get faster and harder to skip. `gosym` asks `gopls` about several definitions at once, adds `callers`, and is a bare command in Claude Code, subagents included; a new hook names the `gosym` call when a search asks a Go symbol question. One allow rule, `Bash(gosym *)`, now survives plugin updates. claude.ai and Cowork do not install a plugin with a `bin/` folder.
