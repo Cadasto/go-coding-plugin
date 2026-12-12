@@ -18,6 +18,11 @@
         "command": "bash hooks/skill-nudge.sh",
         "matcher": "Write|StrReplace",
         "timeout": 5
+      },
+      {
+        "command": "bash hooks/symbol-nudge.sh",
+        "matcher": "Grep|Shell",
+        "timeout": 5
       }
     ]
   }

@@ -23,8 +23,11 @@ printf 'module x\n\ngo 1.27.0\n' > "$t/go-with-lint/go.mod"; : > "$t/go-with-lin
 printf 'module x\n\ngo 1.27.0\n' > "$t/go-no-lint/go.mod"
 run_case "go repo with lint config names the hop"      "$t/go-with-lint" "load go-coding then the skill for your diff"
 run_case "go repo with lint config names go-reviewer"  "$t/go-with-lint" "go-reviewer for a diff review"
-run_case "go repo banner routes symbol lookups to gopls" "$t/go-with-lint" "gopls for symbol lookups"
-run_case "go repo banner names gosym by its absolute path" "$t/go-with-lint" "from the shell $here/skills/go-coding/scripts/gosym -C <dir> def|refs|impl|calls <Name>)"
+run_case "go repo banner routes symbol lookups to gopls" "$t/go-with-lint" "gopls, not grep, for where a symbol is defined, used, implemented or called"
+run_case "go repo banner names gosym as a bare command"  "$t/go-with-lint" "from the shell gosym -C <dir> def|refs|impl|callers <Name>)"
+if [ -x "$here/bin/gosym" ] && out="$("$here/bin/gosym" 2>&1)"; [ $? -eq 2 ]; then
+  case "$out" in "usage: gosym"*) echo "ok   bin/gosym runs the skill's helper";; *) echo "FAIL bin/gosym runs the skill's helper: got '$out'"; fails=$((fails+1));; esac
+else echo "FAIL bin/gosym is executable and reaches the helper"; fails=$((fails+1)); fi
 run_case_absent "go repo with lint config omits lint-setup" "$t/go-with-lint" "/go-lint-setup"
 run_case_absent "banner names no removed skill"        "$t/go-no-lint"   "go-explain"
 run_case "go repo without lint config offers setup"    "$t/go-no-lint"   "/go-lint-setup"
@@ -37,6 +40,7 @@ case "$out" in
   *) echo "FAIL Cursor session-start inspects CURSOR_PROJECT_DIR: got '$out'"; fails=$((fails+1));;
 esac
 case "$out" in *"/go-errors"*) echo "ok   Cursor banner names a slash skill";; *) echo "FAIL Cursor banner names a slash skill: got '$out'"; fails=$((fails+1));; esac
+case "$out" in *"from the shell $here/skills/go-coding/scripts/gosym -C <dir>"*) echo "ok   Cursor banner names gosym by its absolute path";; *) echo "FAIL Cursor banner names gosym by its absolute path: got '$out'"; fails=$((fails+1));; esac
 if command -v python3 >/dev/null 2>&1; then
   if printf '%s' "$out" | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then echo "ok   Cursor session-start emits valid JSON"; else echo "FAIL Cursor session-start emits valid JSON: '$out'"; fails=$((fails+1)); fi
   # The banner names gosym's install path, the one part built from outside text: a quote and a
@@ -261,6 +265,86 @@ if command -v gofmt >/dev/null 2>&1 || command -v gofumpt >/dev/null 2>&1; then
 else
   echo "ok   format-on-save cases skipped (no gofmt/gofumpt on PATH)"
 fi
+
+# --- symbol-nudge ------------------------------------------------------------------------------
+# p_grep mirrors a real Claude Code PostToolUse payload for the Grep tool, tool_response included;
+# p_sh one for Bash (Cursor: Shell). Each case has a session of its own unless it tests the dedupe.
+symdir="$t/sym"; mkdir -p "$symdir/mod/internal/q" "$symdir/mod/docs" "$symdir/plain" "$symdir/tmp"
+printf 'module example.com/m\n' > "$symdir/mod/go.mod"
+p_grep() { # SESSION CWD TOOL_INPUT_FIELDS
+  printf '{"session_id":"%s","cwd":"%s","hook_event_name":"PostToolUse","tool_name":"Grep","tool_input":{%s},"tool_response":{"mode":"content","content":"a.go:1:func Other() {}","type":"text","glob":"*.md","path":"docs"}}' \
+    "$1" "$2" "$3"
+}
+p_sh() { # SESSION CWD COMMAND(JSON-escaped)
+  printf '{"session_id":"%s","cwd":"%s","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"%s"},"tool_response":{"stdout":"x"}}' \
+    "$1" "$2" "$3"
+}
+sym() { # NAME PAYLOAD -> echoes stdout; flags a non-zero exit
+  local name="$1" out st
+  out="$(printf '%s' "$2" | TMPDIR="$symdir/tmp" bash "$here/hooks/symbol-nudge.sh")"; st=$?
+  [ "$st" -eq 0 ] || { echo "FAIL $name: hook exited $st (a non-zero PostToolUse hook is a failed hook)"; fails=$((fails+1)); }
+  printf '%s' "$out"
+}
+m="$symdir/mod"
+chk "a func search names gosym def"            "$(sym d1 "$(p_grep "sym-d1" "$m" '"pattern":"func ParseQuery"')")" "gosym -C $m def ParseQuery ("
+chk "a method search asks as Type.Method"      "$(sym d2 "$(p_grep "sym-d2" "$m" '"pattern":"func \\(d \\*Decoder\\) Decode\\("')")" "def Decoder.Decode ("
+chk "a wildcard receiver keeps the bare name"  "$(sym d3 "$(p_grep "sym-d3" "$m" '"pattern":"func \\(.*\\) Decode"')")" "def Decode ("
+chk "an interface search offers impl"          "$(sym d4 "$(p_grep "sym-d4" "$m" '"pattern":"type Clock interface"')")" "def Clock (impl Clock lists the types that satisfy it)"
+chk "a bare identifier names gosym refs"       "$(sym r1 "$(p_grep "sym-r1" "$m" '"pattern":"ParseQuery"')")" "refs ParseQuery (callers for the calls only"
+chk "a call search names gosym callers"        "$(sym r2 "$(p_grep "sym-r2" "$m" '"pattern":"ParseQuery\\(","glob":"*.go"')")" "callers ParseQuery (refs for every use"
+chk "a selector keeps its right-hand side"     "$(sym r3 "$(p_grep "sym-r3" "$m" '"pattern":"store\\.ReadAll\\("')")" "callers ReadAll ("
+chk "word boundaries are regex, not text"      "$(sym r4 "$(p_grep "sym-r4" "$m" '"pattern":"\\bcheckDigest\\b"')")" "refs checkDigest ("
+chk "an alternation asks about its first name" "$(sym r5 "$(p_grep "sym-r5" "$m" '"pattern":"ParseQuery|ParseExpr"')")" "refs ParseQuery ("
+chk "the hint is hookSpecificOutput JSON"      "$(sym r6 "$(p_grep "sym-r6" "$m" '"pattern":"ParseQuery"')")" '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"› go-coding: for uses of the Go symbol ParseQuery'
+chk "a search below the module finds its root" "$(sym r7 "$(p_grep "sym-r7" "$symdir" '"pattern":"ParseQuery","path":"mod/internal/q"')")" "gosym -C $m refs"
+chk "an absolute search path picks the module" "$(sym r8 "$(p_grep "sym-r8" "$symdir/plain" "\"pattern\":\"ParseQuery\",\"path\":\"$m/internal\"")")" "gosym -C $m refs"
+chk_silent "a message search is text"          "$(sym t1 "$(p_grep "sym-t1" "$m" '"pattern":"version conflict: %w"')")"
+chk_silent "a lone lower-case word is text"    "$(sym t2 "$(p_grep "sym-t2" "$m" '"pattern":"timeout"')")"
+chk_silent "an upper-case word is text"        "$(sym t3 "$(p_grep "sym-t3" "$m" '"pattern":"TODO"')")"
+chk_silent "two words are text"                "$(sym t4 "$(p_grep "sym-t4" "$m" '"pattern":"ctx context"')")"
+chk_silent "a quoted string is text"           "$(sym t5 "$(p_grep "sym-t5" "$m" '"pattern":"\\"ParseQuery\\""')")"
+chk_silent "a Markdown glob is a text search"  "$(sym t6 "$(p_grep "sym-t6" "$m" '"pattern":"ParseQuery","glob":"*.md"')")"
+chk_silent "a docs path is a text search"      "$(sym t7 "$(p_grep "sym-t7" "$m" '"pattern":"ParseQuery","path":"docs"')")"
+chk_silent "another file type is a text search" "$(sym t8 "$(p_grep "sym-t8" "$m" '"pattern":"ParseQuery","type":"sql"')")"
+chk_silent "outside a Go module it is silent"  "$(sym t9 "$(p_grep "sym-t9" "$symdir/plain" '"pattern":"ParseQuery"')")"
+chk_silent "another tool is none of its business" "$(sym t10 '{"session_id":"symx","cwd":"'"$m"'","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"a.go","pattern":"ParseQuery"}}')"
+# tool_response above carries a glob, a path and a type of its own: only tool_input's may decide.
+chk "a result's own fields do not silence it"  "$(sym r9 "$(p_grep "sym-r9" "$m" '"pattern":"ParseExpr"')")" "refs ParseExpr ("
+
+chk "a grep command names gosym"               "$(sym s1 "$(p_sh "sym-s1" "$m" 'grep -rn \"func ParseQuery\" internal/ --include=*.go')")" "gosym -C $m def ParseQuery ("
+chk "an rg command after cd names gosym"       "$(sym s2 "$(p_sh "sym-s2" "$symdir/plain" "cd $m && rg -n 'ParseQuery\\\\(' internal")")" "gosym -C $m callers ParseQuery ("
+chk "grep -e names the pattern"                "$(sym s3 "$(p_sh "sym-s3" "$m" 'grep -rn -e ParseQuery internal | head -5')")" "refs ParseQuery ("
+chk "an option's value is not the pattern"     "$(sym s4 "$(p_sh "sym-s4" "$m" 'rg -t go -m 5 ParseExpr')")" "refs ParseExpr ("
+chk_silent "a grep over docs is text"          "$(sym s5 "$(p_sh "sym-s5" "$m" 'grep -rn ParseQuery docs/')")"
+chk_silent "a grep for a SQL fragment is text" "$(sym s6 "$(p_sh "sym-s6" "$m" 'grep -rn \"deleted_at IS NULL\" internal/store')")"
+chk_silent "a command with no search is silent" "$(sym s7 "$(p_sh "sym-s7" "$m" 'go test ./internal/q/... -run TestParseQuery')")"
+chk_silent "grep with no pattern is silent"    "$(sym s8 "$(p_sh "sym-s8" "$m" 'grep -rn')")"
+
+# One hint per name and three per agent in a session; a subagent is counted apart.
+cap="symcap-$$"
+chk "first hint in a session"                  "$(sym c1 "$(p_grep "$cap" "$m" '"pattern":"AlphaOne"')")" "refs AlphaOne"
+chk_silent "the same name again is silent"     "$(sym c2 "$(p_grep "$cap" "$m" '"pattern":"func AlphaOne"')")"
+chk "second name"                              "$(sym c3 "$(p_grep "$cap" "$m" '"pattern":"BetaTwo"')")" "refs BetaTwo"
+chk "third name"                               "$(sym c4 "$(p_grep "$cap" "$m" '"pattern":"GammaThree"')")" "refs GammaThree"
+chk_silent "a fourth name is past the cap"     "$(sym c5 "$(p_grep "$cap" "$m" '"pattern":"DeltaFour"')")"
+chk "a subagent is counted apart"              "$(sym c6 '{"session_id":"'"$cap"'","agent_id":"a1","cwd":"'"$m"'","hook_event_name":"PostToolUse","tool_name":"Grep","tool_input":{"pattern":"AlphaOne"}}')" "refs AlphaOne"
+
+# Cursor: additional_context, the helper by its absolute path, the session named conversation_id.
+out="$(sym u1 '{"conversation_id":"symcur","cursor_version":"3.9.8","cwd":"'"$m"'","tool_name":"Shell","tool_input":{"command":"rg -n ParseQuery internal"}}')"
+chk "Cursor gets additional_context"           "$out" '{"additional_context":"› go-coding: for uses of the Go symbol ParseQuery'
+chk "Cursor names gosym by its absolute path"  "$out" "$here/skills/go-coding/scripts/gosym -C $m refs ParseQuery"
+chk_silent "Cursor dedupes on conversation_id" "$(sym u2 '{"conversation_id":"symcur","cursor_version":"3.9.8","cwd":"'"$m"'","tool_name":"Grep","tool_input":{"pattern":"ParseQuery"}}')"
+if command -v python3 >/dev/null 2>&1; then
+  # The module path is built from outside text: a quote, a backslash and a space in it must still
+  # give valid JSON, with the folder quoted for the shell.
+  odd="$symdir/o\"d d"; mkdir -p "$odd"; printf 'module example.com/o\n' > "$odd/go.mod"
+  esc="$(printf '%s' "$odd" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  out="$(sym j1 '{"session_id":"symodd","cwd":"'"$esc"'","hook_event_name":"PostToolUse","tool_name":"Grep","tool_input":{"pattern":"ParseQuery"}}')"
+  if printf '%s' "$out" | python3 -c 'import json,sys; assert ("-C \x27" + sys.argv[1] + "\x27 refs") in json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]' "$odd" 2>/dev/null; then
+    echo "ok   symbol-nudge escapes and quotes an odd module path"
+  else echo "FAIL symbol-nudge escapes and quotes an odd module path: '$out'"; fails=$((fails+1)); fi
+fi
+chk_silent "symbol-nudge without a payload is silent" "$(bash "$here/hooks/symbol-nudge.sh" </dev/null)"
 
 # No formatter on PATH at all: the hook must stay silent and still exit 0. CLAUDE_FILE_PATH is set
 # so the hook never needs cat/grep/sed, which an empty PATH would also take away — this case is
