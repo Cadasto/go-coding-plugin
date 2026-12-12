@@ -33,13 +33,21 @@ case "\$1" in
     if [ -n "\${GOSYM_STUB_MANY:-}" ]; then for i in \$(seq 7 "\$GOSYM_STUB_MANY"); do echo "/x/y.go:\$i:6-11 Parse\$i Function"; done; fi ;;
   references|implementation|call_hierarchy)
     [ -z "\${GOSYM_STUB_FAIL:-}" ] || { echo "gopls: \$1 refused" >&2; exit 2; }
-    echo "\$root/internal/q/use.go:3:2-7 (\$1 at \$2 from \$PWD)" ;;
+    # The first definition asked answers last, so an order that follows the answers shows up.
+    case "\$2" in *cmd/tool/parse.go*) sleep 0.2 ;; esac
+    if [ "\$1" = call_hierarchy ]; then
+      echo "caller[0]: ranges 9:2-7 in \$root/internal/q/use.go from/to function Use in \$root/internal/q/use.go:3:2-7 (\$1 at \$2 from \$PWD)"
+      echo "identifier: function Parse in \$2"
+      echo "callee[0]: ranges 12:2-9 in \$2 from/to function helper in \$root/internal/q/help.go:4:6-12"
+    else
+      echo "\$root/internal/q/use.go:3:2-7 (\$1 at \$2 from \$PWD)"
+    fi ;;
   *) echo "unexpected: \$*" >&2; exit 9 ;;
 esac
 STUB
 chmod +x "$t/stub/gopls"
 # A PATH holding only the tools gosym needs, so "no gopls" holds even where the distro ships one.
-for tool in bash env awk grep sort mktemp rm cat seq; do ln -s "$(command -v "$tool")" "$t/bin/$tool"; done
+for tool in bash env awk grep sort mktemp rm cat seq sleep; do ln -s "$(command -v "$tool")" "$t/bin/$tool"; done
 export PATH="$t/stub:$PATH"
 
 check() { # NAME WANT_EXIT GOT_EXIT OUTPUT WANT_SUBSTRING (empty = no check) [UNWANTED_SUBSTRING]
@@ -67,6 +75,21 @@ check "impl asks gopls implementation"                           0 $rc "$out" "(
 out="$(cd "$repo" && "$gosym" calls Parse 2>&1)"; rc=$?
 check "calls asks gopls call_hierarchy"                          0 $rc "$out" "(call_hierarchy at"
 check "a question that does not apply to a kind says so, exit 0" 0 $rc "$out" "(n/a: Field)"
+check "calls keeps what the function itself calls"               0 $rc "$out" "callee[0]: ranges 12:2-9"
+out="$(cd "$repo" && "$gosym" callers Parse 2>/dev/null)"; rc=$?
+check "callers keeps the caller lines only"                      0 $rc "$out" "caller[0]: ranges 9:2-7 in internal/q/use.go" "callee[0]"
+check "callers drops the identifier line too"                    0 $rc "$out" "(n/a: Field)" "identifier:"
+out="$(cd "$repo" && "$gosym" refs Parse 2>/dev/null)"; rc=$?
+want="== cmd/tool/parse.go:7:6-11 Parse Function
+internal/q/use.go:3:2-7 (references at cmd/tool/parse.go:7:6-11 from $repo)
+== internal/q/conf.go:5:2-7 Config.Parse Field"
+check "answers print in the definitions' order, not as they arrive" 0 $rc "$out" "$want"
+out="$(cd "$repo" && "$gosym" refs Parse 2>&1 >/dev/null)"; rc=$?
+check "several definitions are counted on stderr, with the fix"  0 $rc "$out" "gosym: 4 definitions match Parse, each answered below; for one of them, ask again as Type.Method, or add a path part"
+out="$(cd "$repo" && "$gosym" refs Reader.Parse 2>&1 >/dev/null)"; rc=$?
+check "one definition says nothing on stderr"                    0 $rc "x$out" "x" "definitions match"
+out="$(cd "$repo" && "$gosym" def Parse 2>&1 >/dev/null)"; rc=$?
+check "def lists the definitions and says nothing more"          0 $rc "x$out" "x" "definitions match"
 out="$(cd "$repo" && "$gosym" impl Parse 2>&1)"; rc=$?
 check "impl skips a function"                                    0 $rc "$out" "(n/a: Function)" "(implementation at internal/q/parse.go"
 out="$(cd / && "$gosym" -C "$repo" refs Reader.Parse 2>&1)"; rc=$?
