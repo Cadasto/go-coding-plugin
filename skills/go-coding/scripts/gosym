@@ -2,12 +2,13 @@
 # gosym: one Go symbol question in one call. It finds the symbol's definition with
 # `gopls workspace_symbol`, then asks gopls at that position, so nobody copies a position by hand.
 #
-#   gosym [-C <dir>] def|refs|impl|calls <Name> [<path part>]
+#   gosym [-C <dir>] def|refs|impl|callers|calls <Name> [<path part>]
 #
-#   def    where <Name> is defined
-#   refs   every use, resolved by type (gopls references)
-#   impl   an interface's types, or the interfaces a type satisfies (gopls implementation)
-#   calls  the callers and callees of a function or method (gopls call_hierarchy)
+#   def      where <Name> is defined
+#   refs     every use, resolved by type (gopls references)
+#   impl     an interface's types, or the interfaces a type satisfies (gopls implementation)
+#   callers  who calls a function or method (the caller lines of gopls call_hierarchy)
+#   calls    its callers and what it calls (gopls call_hierarchy, whole)
 #
 # <Name> is a package-level name (ParseQuery) or a method (Decoder.Decode); a bare name also matches
 # every method and field of that name. Only definitions inside the go.work workspace, else the module,
@@ -15,6 +16,10 @@
 # definitions whose path, relative to that root, contains it. Each definition prints as
 # "== <path>:<line>:<col>-<col> <Name> <Kind>", its answers below it: "(none)" when gopls has none,
 # "(n/a: <Kind>)" when the question does not apply to that kind. Paths print relative to the root.
+#
+# A bare name often has several definitions (a method and its test fakes). gosym asks gopls about
+# each, up to four at a time, prints them in a stable order, and names the count on stderr: for one
+# of them, ask again as Type.Method or with a path part.
 #
 # gopls lists at most 100 symbols for a query. When the list reaches that cap a definition may be
 # missing, and gosym says so on stderr, exit 0: the answer is incomplete; ask again as Type.Method.
@@ -25,7 +30,7 @@
 set -u
 
 usage() {
-  echo "usage: gosym [-C <dir>] def|refs|impl|calls <Name> [<path part>]" >&2
+  echo "usage: gosym [-C <dir>] def|refs|impl|callers|calls <Name> [<path part>]" >&2
   exit 2
 }
 
@@ -41,7 +46,7 @@ case "$cmd" in
   def) sub="" ;;
   refs) sub=references ;;
   impl) sub=implementation ;;
-  calls) sub=call_hierarchy ;;
+  callers|calls) sub=call_hierarchy ;;
   *) usage ;;
 esac
 case "$name" in
@@ -79,8 +84,9 @@ rel() {
     { s = strip($0, a); if (b != a) s = strip(s, b); print s }'
 }
 
-err="$(mktemp)"
-trap 'rm -f "$err"' EXIT
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+err="$tmp/err"
 
 # Anchored at the end ("Name$": every symbol whose name ends in it), the list stays under the cap for
 # all but the commonest names. It still matches loosely and reaches outside the root; keep the exact
@@ -120,19 +126,48 @@ if [ -s "$err" ]; then
   { printf 'gosym: gopls also said: '; cat "$err"; } | rel >&2
 fi
 
-status=0
+applies() { # KIND: does the question apply to a definition of this kind
+  case "$cmd:$1" in
+    refs:*|impl:Interface|impl:Struct|impl:Class|impl:Method) return 0 ;;
+    callers:Function|callers:Method|calls:Function|calls:Method) return 0 ;;
+  esac
+  return 1
+}
+
+# Every gopls call starts a process of its own, so the definitions are asked up to four at a time.
+# Each answer goes to its own file and is printed below, in the definitions' order, once all are in.
+if [ -n "$sub" ]; then
+  n=0; running=0
+  while IFS="$tab" read -r pos sym kind; do
+    n=$((n + 1))
+    applies "$kind" || continue
+    { gopls "$sub" "$pos" </dev/null >"$tmp/$n.out" 2>"$tmp/$n.err"; echo $? >"$tmp/$n.rc"; } &
+    running=$((running + 1))
+    if [ "$running" -ge 4 ]; then wait; running=0; fi
+  done <<EOF
+$defs
+EOF
+  wait
+  if [ "$n" -gt 1 ]; then
+    hint="add a path part"
+    case "$name" in *.*) ;; *) hint="ask again as Type.Method, or add a path part" ;; esac
+    echo "gosym: $n definitions match $name, each answered below; for one of them, $hint" >&2
+  fi
+fi
+
+status=0; n=0
 while IFS="$tab" read -r pos sym kind; do
+  n=$((n + 1))
   printf '== %s %s %s\n' "$pos" "$sym" "$kind" | rel
   [ -n "$sub" ] || continue
-  case "$cmd:$kind" in
-    refs:*|impl:Interface|impl:Struct|impl:Class|impl:Method|calls:Function|calls:Method) ;;
-    *) echo "(n/a: $kind)"; continue ;;
-  esac
-  if ! out="$(gopls "$sub" "$pos" 2>"$err")"; then
-    { printf 'gosym: gopls %s %s failed: ' "$sub" "$pos"; cat "$err"; } | rel >&2
+  if ! applies "$kind"; then echo "(n/a: $kind)"; continue; fi
+  if [ "$(cat "$tmp/$n.rc" 2>/dev/null)" != 0 ]; then
+    { printf 'gosym: gopls %s %s failed: ' "$sub" "$pos"; cat "$tmp/$n.err" 2>/dev/null; } | rel >&2
     status=3
     continue
   fi
+  # callers keeps the caller lines: what the function itself calls is one read of its body away.
+  if [ "$cmd" = callers ]; then out="$(grep '^caller\[' "$tmp/$n.out")"; else out="$(cat "$tmp/$n.out")"; fi
   if [ -n "$out" ]; then printf '%s\n' "$out" | rel; else echo "(none)"; fi
 done <<EOF
 $defs

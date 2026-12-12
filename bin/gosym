@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# gosym as a bare command: Claude Code puts a plugin's bin/ on the Bash tool's PATH while the plugin
+# is enabled. The helper itself stays with the go-coding skill, where Cursor and the skills find it.
+exec bash "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/skills/go-coding/scripts/gosym" "$@"

@@ -25,6 +25,33 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/symbol-nudge.sh\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(grep *)",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/symbol-nudge.sh\"",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "if": "Bash(rg *)",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/symbol-nudge.sh\"",
+            "timeout": 5
+          }
+        ]
       }
     ]
   }

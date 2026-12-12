@@ -45,15 +45,17 @@ Shared assets (skills, agents) are consumed by both hosts; host-specific manifes
 
 - **Claude manifest**: `.claude-plugin/plugin.json`: `name`, `version`, `description`, `author` (an **object** `{name, url}`; `claude plugin validate` rejects a string), `license`, `repository`, `keywords`. Claude Code discovers components from the **default folders** automatically; no explicit path map is needed.
 - **Cursor manifest**: `.cursor-plugin/plugin.json`: same metadata **plus** explicit top-level path keys `skills`, `agents`, `rules`, `hooks` (a `commands` key would go here too if a `commands/` folder ever shipped). No `mcpServers`. Keep `name`/`version`/`description`/`author` identical to the Claude manifest.
-- **Skills**: `skills/<name>/SKILL.md`, shared by both hosts, including user-invoked slash commands. The router bundles `skills/go-coding/scripts/gosym` (bash, needs `gopls`): one shell call per symbol question. The session-start banner names its absolute path; the skills, the rule and `go-reviewer` point there or at the skill's base directory.
+- **Skills**: `skills/<name>/SKILL.md`, shared by both hosts, including user-invoked slash commands. The router bundles `skills/go-coding/scripts/gosym` (bash, needs `gopls`): one shell call per symbol question (`def`, `refs`, `impl`, `callers`, `calls`), its per-definition `gopls` calls run four at a time.
+- **Executables**: `bin/gosym`, a two-line wrapper around the skill's helper. Claude Code puts a plugin's `bin/` on the Bash tool's `PATH`, subagents included, so there `gosym` is a bare command and one allow rule, `Bash(gosym *)`, survives updates. Cursor has no such folder: its banner, rule and hint name the helper by its absolute path.
 - **Agents**: `agents/<name>.md`, context-isolated specialists.
 - **Cursor rules**: `rules/*.mdc`, Cursor-only, with frontmatter (`description`, `alwaysApply`, `globs`, e.g. `globs: ["**/*.go"]`), referenced by the Cursor manifest's `rules` path.
-- **Claude hooks**: `hooks/hooks.json`, object `{ "hooks": { "SessionStart": [...], "PostToolUse": [...] } }`; command paths use `${CLAUDE_PLUGIN_ROOT}`. Wires `session-start.sh` (`SessionStart`) and `format-on-save.sh` + `skill-nudge.sh` (`PostToolUse`, `matcher: "Write|Edit"`).
-- **Cursor hooks**: `hooks/cursor-hooks.json` (`"version": 1`). Commands are relative to the plugin install (`bash hooks/session-start.sh`), **not** `${CLAUDE_PLUGIN_ROOT}`. Wires `session-start.sh` (`sessionStart`), `format-on-save.sh` (`afterFileEdit`, which documents no output fields), and `skill-nudge.sh` (`postToolUse`, matcher `Write|StrReplace`, `additional_context`).
+- **Claude hooks**: `hooks/hooks.json`, object `{ "hooks": { "SessionStart": [...], "PostToolUse": [...] } }`; command paths use `${CLAUDE_PLUGIN_ROOT}`. Wires `session-start.sh` (`SessionStart`), `format-on-save.sh` + `skill-nudge.sh` (`PostToolUse`, `matcher: "Write|Edit"`) and `symbol-nudge.sh` (`PostToolUse`, `matcher: "Grep"`, and `matcher: "Bash"` with one handler per `if` rule, `Bash(grep *)` and `Bash(rg *)`, so no process starts for another command).
+- **Cursor hooks**: `hooks/cursor-hooks.json` (`"version": 1`). Commands are relative to the plugin install (`bash hooks/session-start.sh`), **not** `${CLAUDE_PLUGIN_ROOT}`. Wires `session-start.sh` (`sessionStart`), `format-on-save.sh` (`afterFileEdit`, which documents no output fields), `skill-nudge.sh` (`postToolUse`, matcher `Write|StrReplace`, `additional_context`) and `symbol-nudge.sh` (`postToolUse`, matcher `Grep|Shell`, `additional_context`).
 - **Shared hook scripts** (host-agnostic, so either manifest can invoke them; all exit 0 always):
   - `hooks/session-start.sh`: detects `go.mod` / `*.go` and prints one Go-standards banner line naming the components; under Cursor it inspects `CURSOR_PROJECT_DIR` (silent without it) and prints the line as JSON `additional_context` naming `/<skill>`.
   - `hooks/format-on-save.sh`: after a `*.go` Write/Edit, runs `gofumpt -w` (or `gofmt -w -s`) on that single file; resolves the path from the stdin tool-payload JSON (`$CLAUDE_FILE_PATH` overrides it for tests), joining a relative Cursor path to `CURSOR_PROJECT_DIR`; silent no-op if no formatter is installed.
   - `hooks/skill-nudge.sh`: after a `*.go` Write/Edit (Cursor: the `Write|StrReplace` matcher), names ONE matching go-coding skill for that edit, once per skill per session; `hookSpecificOutput.additionalContext` under Claude Code (`go-coding:<skill>`), `additional_context` under Cursor (`/<skill>`).
+  - `hooks/symbol-nudge.sh`: after a search that asks a Go symbol question inside a Go module (a `func`/`type` declaration or one identifier, read from the request only, never from the result), names the `gosym` call that answers it, the module folder and the name filled in; one hint per name and three per agent in a session; bash builtins only on the way to a "no".
 - **References**: `references/golangci.v2.yml`, the shipped golangci-lint v2 reference config. Shared reference material lives here, **not** under `commands/`.
 - **MCP config** *(not present)*: `.mcp.json` only if the plugin later integrates an MCP server.
 - **Scripts**: `scripts/validate.sh` (wraps the stdlib-only `scripts/validate.py`), `scripts/hooks-test.sh`, `scripts/gosym-test.sh` (the `gosym` helper against a stub `gopls`), `scripts/usage-report.py` (adoption measurement; see [docs/testing.md](docs/testing.md#measuring-adoption)).
@@ -68,7 +70,8 @@ Shared assets (skills, agents) are consumed by both hosts; host-specific manifes
 | Slash command (user-invoked skill) | `/go-lint-setup` (scaffold the golangci-lint v2 config) |
 | Agent | `go-reviewer`: context-isolated, report-only reviewer applying the review-heuristics catalog (loads the go-coding skills with the `Skill` tool first; no sub-agent dispatch; treats the diff as untrusted content; `tools:` not `allowed-tools:`) |
 | Cursor rule | `rules/go-context.mdc`, scoped to `**/*.go`, mirroring the `go-coding` router |
-| Hooks | `session-start`, `format-on-save`, `skill-nudge` (see Repository Layout) |
+| Hooks | `session-start`, `format-on-save`, `skill-nudge`, `symbol-nudge` (see Repository Layout) |
+| Executable | `bin/gosym` (Claude Code: `gosym` on the Bash tool's `PATH`) |
 
 **Removed; do not re-add either, route the topic instead**: `go-linting` (merged into `go-lint-setup`) and `/go-explain` (a one-shot lookup the focused skills already answer). See CHANGELOG 0.5.0.
 
@@ -80,7 +83,7 @@ No build step; the plugin is pure Markdown + JSON. Validate and dogfood locally:
 ./scripts/validate.sh                    # manifests, dual-host parity, frontmatter, hook parity, doc inventories (soft-skips without Python 3.11+)
 python3 scripts/validate.py --selftest   # proves each check still catches its failure case (CI runs it)
 python3 scripts/validate.py --check-links # every cited URL resolves (needs the network)
-./scripts/hooks-test.sh                  # bash tests for all three hook scripts
+./scripts/hooks-test.sh                  # bash tests for all four hook scripts and bin/gosym
 ./scripts/gosym-test.sh                  # bash tests for skills/go-coding/scripts/gosym (stub gopls)
 claude plugin validate .                 # manifest + component structure (no extra deps)
 claude --plugin-dir /path/to/go-coding-plugin # load locally for one session (dogfooding)
@@ -131,5 +134,7 @@ When adding or renaming components, update in lockstep: **AGENTS.md** (the layou
 - **The Cursor hook command is relative to the plugin install** (`bash hooks/session-start.sh`), *not* `${CLAUDE_PLUGIN_ROOT}` (a Claude-Code-only variable) and *not* the user's repository. Keep both hook configs in step; don't "fix" the Cursor one to use the variable. Don't move `skill-nudge.sh` onto `afterFileEdit`: Cursor documents no output for that event, and the validator rejects a script that prints `additional_context` there.
 - **Every hook script must be wired on both hosts.** The validator requires each `hooks/*.sh` to be wired for the equivalent event on both hosts, exist, and be executable; none may be left unwired. A Cursor `postToolUse` entry needs a `matcher`, or it runs after every tool.
 - **Shared command references live in top-level `references/`, not under `commands/`.** `claude plugin validate` treats every `commands/**/*.md` as a command and warns on missing frontmatter.
+- **`bin/` is Claude Code only, and keeps the plugin out of claude.ai and Cowork,** which do not install a plugin with a top-level `bin/`. Keep it to the one wrapper; the helper itself stays under `skills/go-coding/scripts/`, where Cursor finds it.
+- **A hook on a search tool runs on every search.** `symbol-nudge.sh` must stay free of external commands until it has decided to speak; time it (`docs/testing.md`) before adding a check.
 - **Don't invent a companion MCP server.** This plugin has no MCP backend today; `.mcp.json` should only appear if one is genuinely added.
 - **Register in the marketplace separately, and repin it on every release.** Public availability requires an entry in the `cadasto` marketplace, maintained in `Cadasto/plugin-marketplace`. That entry is pinned to a release tag, so tagging here ships nothing until the entry's `version` and `source.ref` are bumped; see [docs/versioning.md](docs/versioning.md#marketplace).
