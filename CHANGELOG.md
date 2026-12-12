@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
+Symbol lookups get faster and harder to skip. `gosym` asks `gopls` about several definitions at once, adds `callers`, and is a bare command in Claude Code, subagents included; a new hook names the `gosym` call when a search asks a Go symbol question. One allow rule, `Bash(gosym *)`, now survives plugin updates. claude.ai and Cowork do not install a plugin with a `bin/` folder.
+
 ### Added
 - Hooks: `symbol-nudge.sh` names the `gosym` call that answers a search asking a Go symbol question (Claude Code `PostToolUse` on `Grep`, and on `Bash` for `grep` or `rg`; Cursor `postToolUse` on `Grep|Shell`); one hint per name, three per agent in a session.
 - Executables: `bin/gosym`, so `gosym` is a bare command on Claude Code's Bash `PATH`, in subagents too.
