@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Hooks: `symbol-nudge.sh` names the `gosym` call that answers a search asking a Go symbol question (Claude Code `PostToolUse` on `Grep`, and on `Bash` for `grep` or `rg`; Cursor `postToolUse` on `Grep|Shell`); one hint per name, three per agent in a session.
+- Executables: `bin/gosym`, so `gosym` is a bare command on Claude Code's Bash `PATH`, in subagents too.
+- Skills: `gosym` gains `callers`, the caller lines of the call hierarchy.
+- Skills: `go-coding` *Symbol questions* opens with a question-to-call table, `go doc` and `grep` rows included.
+
+### Changed
+- Skills: `gosym` asks `gopls` about several definitions four at a time and names their count on stderr, with how to ask for one.
+- Hooks: the session-start banner names `gosym` as a bare command under Claude Code, with `callers`; Cursor keeps the absolute path.
+- Cursor rule `rules/go-context.mdc`: *Symbol questions* carries the same table and `callers`.
+- Agents: `go-reviewer` calls `gosym` as a bare command, with `callers` for a function.
+- Docs: `install.md` replaces the versioned-path allow rules with `Bash(gosym *)`; `testing.md`, `README.md` and `AGENTS.md` list the fourth hook and `bin/`.
+
 ## [0.10.0] - 2026-12-07
 
 ### Added

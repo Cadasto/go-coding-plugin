@@ -36,19 +36,33 @@ older variant of a rule is kept. Two principles drive it:
 
 ## Symbol questions
 
-Where a Go symbol is defined, who uses it, who implements it, who calls it:
+Ask these before reading files: the answer is a short list of positions, which says what is worth
+opening. `grep` matches the name, comments and same-name methods included.
+
+| Question | Ask |
+|---|---|
+| Where is `Name` defined? | `gosym -C <checkout> def Name` |
+| Every use, before changing a signature, an error or an exported name | `gosym -C <checkout> refs Name` |
+| Who calls this function or method? | `gosym -C <checkout> callers Name` (`calls` adds what it calls) |
+| Which types satisfy this interface, or which interfaces this type satisfies? | `gosym -C <checkout> impl Name` |
+| What a package exports, or the signature and doc of a name, a dependency's or the standard library's too | `go doc <pkg>` or `go doc <pkg>.<Name>`, run in the checkout; never a read of the module cache |
+| A string, an error message, SQL, a comment, configuration, a document | `grep` |
 
 1. With a language-server tool (Claude Code's `LSP`) whose root is the checkout being changed, use it.
-2. Otherwise ask `gosym`, one call per question: `<gosym> -C <checkout> def|refs|impl|calls <Name>`.
-   `<gosym>` is `scripts/gosym` in this skill's folder: the absolute path the session banner names,
-   or this skill's base directory followed by `/scripts/gosym`. A brief carries that absolute path.
-   `<Name>` is a package-level name or `Type.Method`; a bare name also finds the methods and fields
-   of that name, and a third argument keeps the definitions whose path contains it. It prints each
-   definition as `== <file>:<line>:<col>-<col> <Name> <Kind>`, then what `gopls references` (every
-   use, resolved by type), `gopls implementation` (an interface's types, or the interfaces a type
-   satisfies) or `gopls call_hierarchy` (callers and callees) answers there, or `(n/a: <Kind>)`
-   where the question does not apply, with paths relative to the module. A warning that gopls
-   stopped at 100 symbols means the answer may be incomplete: ask again as `Type.Method`.
+2. Otherwise ask `gosym`, one call per question. In Claude Code `gosym` is a bare
+   command, in subagents too: the plugin's `bin/` is on the Bash tool's `PATH`. Elsewhere it is
+   `scripts/gosym` in this skill's folder: the absolute path the session banner names, or this
+   skill's base directory followed by `/scripts/gosym`; a brief carries that absolute path.
+   `<checkout>` is the checkout or worktree being changed: gopls answers for the branch it runs in.
+   `<Name>` is a package-level name or `Type.Method`. A bare name also finds the methods and fields
+   of that name, test fakes included, and each definition is answered, the count named on stderr:
+   ask as `Type.Method`, or add a third argument that keeps the definitions whose path contains it
+   (`gosym -C <checkout> refs Close internal/store`), for one answer and the shortest run. It
+   prints each definition as `== <file>:<line>:<col>-<col> <Name> <Kind>`, then what `gopls
+   references` (every use, resolved by type), `gopls implementation` or `gopls call_hierarchy`
+   answers there, or `(n/a: <Kind>)` where the question does not apply, with paths relative to the
+   module. A warning that gopls stopped at 100 symbols means the answer may be incomplete: ask
+   again as `Type.Method`.
 3. Without `gosym`, take the same two steps, `cd <checkout> &&` in each command: `gopls
    workspace_symbol -matcher fuzzy '<Name>$'` (gopls lists at most 100 symbols for any query;
    anchored at the name's end, the list rarely reaches that), then pass the exact hit's first field,

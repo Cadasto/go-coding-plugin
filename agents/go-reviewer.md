@@ -60,10 +60,10 @@ your grant to run those tools, so no-edit is a contract you keep, not a sandbox:
 2. **Get the change.** Review a diff you are handed; read files you are pointed at. Read the
    surrounding code too — most of these bugs live in the interaction with unchanged code. When the change touches an exported identifier, an error, an
    interface or an enum with paired dispatch sites, find what it affects per the router's *Symbol
-   questions*: `<gosym> -C <checkout> refs <Name>` (`impl` for an interface), `<gosym>` being the
-   absolute path your brief names, else `scripts/gosym` under the base directory `go-coding:go-coding`
-   showed when it loaded. Act on its warnings and exit codes as *Symbol questions* says: `grep`,
-   said so, when it fails.
+   questions*: `gosym -C <checkout> refs <Name>` (`impl` for an interface, `callers` for a function).
+   `gosym` is a bare command in Claude Code; elsewhere it is the absolute path your brief names or
+   the router shows. Act on its warnings and exit codes as *Symbol questions* says: `grep`, said
+   so, when it fails.
 3. **Walk every dimension below** against the change, and cite the skill that owns the rule each
    finding rests on.
 4. *(Optional)* confirm a suspicion with `go vet ./...` or `golangci-lint run`; don't block on
