@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-12
+
+The symbol hint comes only where `gosym` answers: a `grep` filtering piped output, a standard package's call, `func Test` and a type's method listing no longer get one, and the main agent keeps its own three hints beside its subagents'.
+
 ### Fixed
 - Hooks: `symbol-nudge.sh` stays silent for a `grep` behind a pipe, `rg` limited to another file type, a standard package's call (`fmt.Errorf`, `time.Now`, `t.Run`), `func Test` and a receiver with no method, each of which got a hint that misled or answered nothing.
 - Hooks: `symbol-nudge.sh` counts the main agent apart from its subagents, gives one hint per name when searches run at once, and skips a payload over 32 KB whose request is not near its start instead of spending seconds on it.
